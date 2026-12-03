@@ -59,6 +59,16 @@ Limites: 500 dados no total, 2–1000 lados, 20 termos, mensagens até 200 carac
 Os canais ficam em `guild_config.json` (`chats_rolagem`). `!config disable roll` cala também o chat de rolagem.
 Código em `rolagem.py` (sem discord.py); testes: `python3 tests/test_rolagem.py`.
 
+### 🔒 Chats privados
+
+Só gestores (*Manage Server*). Lógica sem Discord em `privado.py` (testes: `python3 tests/test_privado.py`).
+
+| Comando | O que faz |
+|---|---|
+| `/criarprivado <pessoa> [nome] [categoria]` | Cria um canal que só essa pessoa e os admins veem (e quem o criou, se não for admin), com uma mensagem a chamá-la. Nome por omissão: o da pessoa. Categoria: a escolhida da última vez (guardada em `categoria_privados`), senão uma com QUARTOS/PRIVADOS no nome, senão nenhuma. Se o canal já existe, só lhe dá acesso. |
+| `/addprivado <pessoa> [canal]` | Dá acesso a mais alguém (outro jogador, uma conta alternativa). Por omissão, o canal onde se escreve. |
+| `/removerprivado <pessoa> [canal]` | Tira o acesso. |
+
 ### 🎬 Mission (media)
 
 Envia ficheiros de `media/` pelo ID.

@@ -688,6 +688,90 @@ async def _chat_de_rolagem(message: discord.Message):
     if msg:
         await message.reply(msg, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
 
+# ---- chats privados: /criarprivado, /addprivado, /removerprivado (privado.py) -------
+# /criarprivado cria um canal que só o jogador vê (e os admins), na categoria dos privados: a que se escolheu da
+# última vez (_config["guilds"][gid]["categoria_privados"]) ou uma chamada QUARTOS/PRIVADOS. /addprivado e
+# /removerprivado põem e tiram pessoas de um privado (amigos, contas alternativas). Só gestores.
+import privado as _privado
+
+_PRIV = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True,
+                                    add_reactions=True, embed_links=True, attach_files=True,
+                                    send_messages_in_threads=True)
+
+async def _so_gestores(interaction: discord.Interaction) -> bool:
+    if interaction.guild is None:
+        await interaction.response.send_message("Isto só funciona dentro de um servidor.", ephemeral=True)
+        return False
+    if not _is_manager(interaction.user):
+        await interaction.response.send_message(
+            "Só administradores/gestores (permissão *Manage Server*) mexem nos chats privados.", ephemeral=True)
+        return False
+    return True
+
+@bot.tree.command(name="criarprivado", description="Criar um chat privado para alguém (só admins)")
+@app_commands.describe(pessoa="Quem vai ter o chat",
+                       nome="Nome do canal (por omissão, o nome da pessoa)",
+                       categoria="Onde o criar (fica guardada para as próximas vezes)")
+async def criarprivado_slash(interaction: discord.Interaction, pessoa: discord.Member,
+                             nome: str | None = None, categoria: discord.CategoryChannel | None = None):
+    if not await _so_gestores(interaction):
+        return
+    await interaction.response.defer(ephemeral=True)
+    g = interaction.guild
+    cfg = _config["guilds"].setdefault(str(g.id), {})
+    if categoria is not None:
+        cfg["categoria_privados"] = categoria.id
+        _save_config()
+    cat_id = _privado.escolher_categoria([(c.id, c.name) for c in g.categories], cfg.get("categoria_privados"))
+    cat = g.get_channel(cat_id) if cat_id else None
+    nome_canal = _privado.slug(nome or pessoa.display_name)
+    irmaos = cat.text_channels if cat else [c for c in g.text_channels if c.category is None]
+    canal = discord.utils.get(irmaos, name=nome_canal)
+    motivo = f"/criarprivado por {interaction.user}"
+    if canal is not None:                       # já existe: só garante que a pessoa lá está
+        await canal.set_permissions(pessoa, overwrite=_PRIV, reason=motivo)
+        await interaction.followup.send(f"{canal.mention} já existia: {pessoa.mention} tem acesso.", ephemeral=True)
+        return
+    overwrites = {g.default_role: discord.PermissionOverwrite(view_channel=False), pessoa: _PRIV, g.me: _PRIV}
+    if isinstance(interaction.user, discord.Member) and not interaction.user.guild_permissions.administrator:
+        overwrites[interaction.user] = _PRIV   # quem cria vê sempre, mesmo sem ser admin
+    canal = await g.create_text_channel(nome_canal, category=cat, overwrites=overwrites, reason=motivo,
+                                        topic=f"Chat privado de {pessoa.display_name}. Só tu e o mestre veem isto.")
+    await canal.send(f"🔒 {pessoa.mention}, este é o teu chat privado: só tu e o mestre o veem.",
+                     allowed_mentions=discord.AllowedMentions(users=[pessoa]))
+    onde = f" em **{cat.name}**" if cat else ""
+    await interaction.followup.send(f"✅ Criei {canal.mention}{onde} para {pessoa.mention}. "
+                                    f"Para pôr mais alguém (ou uma conta alternativa): `/addprivado`.", ephemeral=True)
+
+@bot.tree.command(name="addprivado", description="Pôr alguém num chat privado (só admins)")
+@app_commands.describe(pessoa="Quem entra (outro jogador, uma conta alternativa…)", canal="O chat (por omissão, este)")
+async def addprivado_slash(interaction: discord.Interaction, pessoa: discord.Member,
+                           canal: discord.TextChannel | None = None):
+    if not await _so_gestores(interaction):
+        return
+    alvo = canal or interaction.channel
+    if not isinstance(alvo, discord.TextChannel):
+        await interaction.response.send_message("Escolhe um canal de texto.", ephemeral=True)
+        return
+    await alvo.set_permissions(pessoa, overwrite=_PRIV, reason=f"/addprivado por {interaction.user}")
+    aviso = ("" if not alvo.permissions_for(interaction.guild.default_role).view_channel
+             else "\n⚠️ Atenção: este canal não é privado, toda a gente o vê.")
+    await alvo.send(f"➕ {pessoa.mention} entrou neste chat.", allowed_mentions=discord.AllowedMentions(users=[pessoa]))
+    await interaction.response.send_message(f"✅ {pessoa.mention} agora vê {alvo.mention}.{aviso}", ephemeral=True)
+
+@bot.tree.command(name="removerprivado", description="Tirar alguém de um chat privado (só admins)")
+@app_commands.describe(pessoa="Quem sai", canal="O chat (por omissão, este)")
+async def removerprivado_slash(interaction: discord.Interaction, pessoa: discord.Member,
+                               canal: discord.TextChannel | None = None):
+    if not await _so_gestores(interaction):
+        return
+    alvo = canal or interaction.channel
+    if not isinstance(alvo, discord.TextChannel):
+        await interaction.response.send_message("Escolhe um canal de texto.", ephemeral=True)
+        return
+    await alvo.set_permissions(pessoa, overwrite=None, reason=f"/removerprivado por {interaction.user}")
+    await interaction.response.send_message(f"➖ {pessoa.mention} já não vê {alvo.mention}.", ephemeral=True)
+
 # ---- mission sending -------------------------------------------------------
 from pathlib import Path
 
@@ -2715,6 +2799,11 @@ Bot da campanha — dados, missões, countdowns e agendamento de sessões.
 ## 🎲 Dados
 - `!roll <dados>` — Rola no formato XdY ± Z. Ex.: `!roll 6d6 + 2`, `!roll 3d20` (também `/roll`)
 - `/chatderolagem [canal]` 🔒 — Marca/desmarca um chat de rolagem: lá basta escrever `1d20` ou `3d20 + 1d6 + 1d4 + 12` (etiqueta opcional: `1d20+5 percepção`)
+
+## 🔒 Chats privados 🔒
+- `/criarprivado <pessoa> [nome] [categoria]` — Cria um chat que só essa pessoa (e os admins) vê. Vai para a categoria QUARTOS/PRIVADOS, ou para a que escolheres (fica guardada)
+- `/addprivado <pessoa> [canal]` — Põe mais alguém num privado (outro jogador, uma conta alternativa). Por omissão, o canal onde estás
+- `/removerprivado <pessoa> [canal]` — Tira alguém de um privado
 
 ## 🎬 Missões
 - `!mission <id>` — Envia o ficheiro da missão. Ex.: `!mission 001` (também `/mission`)
