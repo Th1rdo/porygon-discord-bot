@@ -43,6 +43,22 @@ Rola dados no formato `NdS [+/- mod]`.
 Resposta: `` `[6d6 + 2]` Rolagem: `[3, 5, 1, 6, 2, 4]` Resultado: 23 ``.
 Mensagens acima do limite do Discord são divididas automaticamente.
 
+#### Chat de rolagem (dados sem prefixo)
+
+`/chatderolagem [canal]` (só admins/gestores) marca o canal — ou o atual — como **chat de rolagem**; correr de novo desmarca.
+Lá, e nos tópicos dele, uma mensagem que é **só dados** é rolada e respondida; tudo o resto é conversa e o bot fica calado.
+
+| Escreves | Resposta |
+|---|---|
+| `1d20` · `d20` | `` `[1d20]` Rolagem: `[14]` Resultado: 14 `` |
+| `3d20 + 1d6 + 1d4 + 12` | `` `[3d20 + 1d6 + 1d4 + 12]` Rolagem: `[3, 11, 4]` + `[6]` + `[1]` + 12 Resultado: 37 `` |
+| `2d6-1` | `` `[2d6 - 1]` Rolagem: `[1, 6]` - 1 Resultado: 6 `` |
+| `1d20+5 percepção` | `` **percepção** `[1d20 + 5]` Rolagem: `[12]` + 5 Resultado: 17 `` |
+
+Limites: 500 dados no total, 2–1000 lados, 20 termos, mensagens até 200 caracteres. Com muitos dados mostra a soma de cada termo.
+Os canais ficam em `guild_config.json` (`chats_rolagem`). `!config disable roll` cala também o chat de rolagem.
+Código em `rolagem.py` (sem discord.py); testes: `python3 tests/test_rolagem.py`.
+
 ### 🎬 Mission (media)
 
 Envia ficheiros de `media/` pelo ID.

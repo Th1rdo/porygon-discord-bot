@@ -626,6 +626,68 @@ async def roll_slash(interaction: discord.Interaction, expression: str):
             text = text[chunk:]
         await interaction.channel.send(result_part)
 
+# ---- chat de rolagem: dados sem prefixo (rolagem.py) -------------------------
+# /chatderolagem [canal] marca (ou desmarca) um canal. Lá, uma mensagem que é só dados ("1d20",
+# "3d20 + 1d6 + 1d4 + 12", "1d20+5 percepção") é rolada e respondida; o resto é conversa e fica em paz.
+# Os canais ficam em _config["guilds"][gid]["chats_rolagem"]. Desligar `roll` no !config cala também isto.
+import rolagem as _rolagem
+
+def _chats_rolagem(guild_id: int) -> list[str]:
+    return list(_config["guilds"].get(str(guild_id), {}).get("chats_rolagem", []))
+
+def _toggle_chat_rolagem(guild_id: int, channel_id: int) -> bool:
+    """Liga/desliga o canal; devolve True se ficou ligado."""
+    g = _config["guilds"].setdefault(str(guild_id), {})
+    chats = g.setdefault("chats_rolagem", [])
+    cid = str(channel_id)
+    if cid in chats:
+        chats.remove(cid)
+        on = False
+    else:
+        chats.append(cid)
+        on = True
+    _save_config()
+    return on
+
+@bot.tree.command(name="chatderolagem",
+                  description="Marcar/desmarcar um canal onde os dados rolam sem prefixo (só admins)")
+@app_commands.describe(canal="O canal (por omissão, este)")
+async def chatderolagem_slash(interaction: discord.Interaction, canal: discord.TextChannel | None = None):
+    if interaction.guild_id is None:
+        await interaction.response.send_message("Isto só funciona dentro de um servidor.", ephemeral=True)
+        return
+    if not _is_manager(interaction.user):
+        await interaction.response.send_message(
+            "Só administradores/gestores (permissão *Manage Server*) podem mudar os chats de rolagem.", ephemeral=True)
+        return
+    alvo = canal or interaction.channel
+    on = _toggle_chat_rolagem(interaction.guild_id, alvo.id)
+    todos = " ".join(f"<#{c}>" for c in _chats_rolagem(interaction.guild_id)) or "nenhum"
+    estado = ("🎲 Agora é um **chat de rolagem**: escrevam só os dados, ex. `1d20` ou `3d20 + 1d6 + 1d4 + 12`."
+              if on else "Deixou de ser um chat de rolagem.")
+    await interaction.response.send_message(f"{alvo.mention}: {estado}\nChats de rolagem: {todos}", ephemeral=True)
+
+@bot.listen("on_message")
+async def _chat_de_rolagem(message: discord.Message):
+    if message.author.bot or message.guild is None:
+        return
+    chats = _chats_rolagem(message.guild.id)
+    if not chats:
+        return
+    ch = message.channel
+    no_chat = str(ch.id) in chats or (isinstance(ch, discord.Thread) and str(ch.parent_id) in chats)
+    if not no_chat or not feature_enabled(message.guild.id, "roll"):
+        return
+    texto = message.content.strip()
+    if not texto or texto[0] in "!/":
+        return
+    try:
+        msg = _rolagem.roll(texto)
+    except ValueError as e:
+        msg = str(e)
+    if msg:
+        await message.reply(msg, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+
 # ---- mission sending -------------------------------------------------------
 from pathlib import Path
 
@@ -2652,6 +2714,7 @@ Bot da campanha — dados, missões, countdowns e agendamento de sessões.
 
 ## 🎲 Dados
 - `!roll <dados>` — Rola no formato XdY ± Z. Ex.: `!roll 6d6 + 2`, `!roll 3d20` (também `/roll`)
+- `/chatderolagem [canal]` 🔒 — Marca/desmarca um chat de rolagem: lá basta escrever `1d20` ou `3d20 + 1d6 + 1d4 + 12` (etiqueta opcional: `1d20+5 percepção`)
 
 ## 🎬 Missões
 - `!mission <id>` — Envia o ficheiro da missão. Ex.: `!mission 001` (também `/mission`)
