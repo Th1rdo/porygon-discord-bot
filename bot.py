@@ -25,6 +25,7 @@ logging.basicConfig(level=logging.INFO)
 # ---- discord setup ---------------------------------------------------------
 intents = discord.Intents.default()
 intents.message_content = True
+intents.members = True   # on_member_join (autorole). "Server Members Intent" ligado no Developer Portal
 # help_command=None: frees "!help" for other bots (Avrae) — ours is "!ajuda"
 bot = commands.Bot(command_prefix="!", intents=intents, help_command=None)
 ready_event = asyncio.Event()
@@ -771,6 +772,49 @@ async def removerprivado_slash(interaction: discord.Interaction, pessoa: discord
         return
     await alvo.set_permissions(pessoa, overwrite=None, reason=f"/removerprivado por {interaction.user}")
     await interaction.response.send_message(f"➖ {pessoa.mention} já não vê {alvo.mention}.", ephemeral=True)
+
+# ---- autorole: cargos dados a quem entra (autorole.py) -----------------------
+# /autorole <cargo> liga/desliga um cargo; /autorole sem nada mostra a lista. Quem entra (pessoas, não bots)
+# recebe todos os cargos da lista. Guardado em _config["guilds"][gid]["autoroles"]. Só gestores.
+import autorole as _autorole
+
+def _autoroles(guild_id: int) -> list[str]:
+    return list(_config["guilds"].get(str(guild_id), {}).get("autoroles", []))
+
+@bot.tree.command(name="autorole", description="Cargo dado automaticamente a quem entra no servidor (só admins)")
+@app_commands.describe(cargo="O cargo a ligar/desligar (sem nada: mostra a lista)")
+async def autorole_slash(interaction: discord.Interaction, cargo: discord.Role | None = None):
+    if not await _so_gestores(interaction):
+        return
+    g = interaction.guild
+    if cargo is not None:
+        lista, on = _autorole.alternar(_autoroles(g.id), cargo.id)
+        if on:
+            erro = _autorole.impedimento(posicao=cargo.position, posicao_do_bot=g.me.top_role.position,
+                                         gerido=cargo.managed, everyone=cargo.is_default())
+            if erro:
+                await interaction.response.send_message(f"❌ Não posso dar {cargo.mention}: {erro}", ephemeral=True)
+                return
+        _config["guilds"].setdefault(str(g.id), {})["autoroles"] = lista
+        _save_config()
+        topo = f"✅ Quem entrar passa a receber {cargo.mention}." if on else f"➖ {cargo.mention} já não é dado a quem entra."
+    else:
+        topo = "🎫 **Autorole**"
+    nomes = " ".join(f"<@&{r}>" for r in _autoroles(g.id) if g.get_role(int(r))) or "nenhum"
+    await interaction.response.send_message(f"{topo}\nCargos dados a quem entra: {nomes}", ephemeral=True,
+                                            allowed_mentions=discord.AllowedMentions.none())
+
+@bot.listen("on_member_join")
+async def _dar_autoroles(member: discord.Member):
+    if member.bot:
+        return
+    cargos = [r for r in (member.guild.get_role(int(x)) for x in _autoroles(member.guild.id)) if r is not None]
+    if not cargos:
+        return
+    try:
+        await member.add_roles(*cargos, reason="Autorole")
+    except discord.HTTPException:
+        logging.exception("Autorole falhou em %s para %s", member.guild.id, member.id)
 
 # ---- mission sending -------------------------------------------------------
 from pathlib import Path
@@ -2804,6 +2848,9 @@ Bot da campanha — dados, missões, countdowns e agendamento de sessões.
 - `/criarprivado <pessoa> [nome] [categoria]` — Cria um chat que só essa pessoa (e os admins) vê. Vai para a categoria QUARTOS/PRIVADOS, ou para a que escolheres (fica guardada)
 - `/addprivado <pessoa> [canal]` — Põe mais alguém num privado (outro jogador, uma conta alternativa). Por omissão, o canal onde estás
 - `/removerprivado <pessoa> [canal]` — Tira alguém de um privado
+
+## 🎫 Autorole 🔒
+- `/autorole [cargo]` — Liga/desliga um cargo que o Ajudante dá a quem entra no servidor (pessoas, não bots). Sem cargo, mostra a lista
 
 ## 🎬 Missões
 - `!mission <id>` — Envia o ficheiro da missão. Ex.: `!mission 001` (também `/mission`)

@@ -69,6 +69,10 @@ Só gestores (*Manage Server*). Lógica sem Discord em `privado.py` (testes: `py
 | `/addprivado <pessoa> [canal]` | Dá acesso a mais alguém (outro jogador, uma conta alternativa). Por omissão, o canal onde se escreve. |
 | `/removerprivado <pessoa> [canal]` | Tira o acesso. |
 
+### 🎫 Autorole
+
+Só gestores. `/autorole <cargo>` liga (ou desliga) um cargo; `/autorole` sem nada mostra a lista. Quem entra no servidor (pessoas, não bots) recebe todos os cargos ligados. Guardado em `autoroles` na config do servidor. Recusa cargos acima do cargo mais alto do Ajudante, cargos de bots e o @everyone. Precisa do *Server Members Intent* (ligado no Developer Portal; `intents.members = True`). Lógica em `autorole.py` (testes: `python3 tests/test_autorole.py`).
+
 ### 🎬 Mission (media)
 
 Envia ficheiros de `media/` pelo ID.
