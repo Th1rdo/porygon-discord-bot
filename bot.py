@@ -690,7 +690,7 @@ async def _chat_de_rolagem(message: discord.Message):
         await message.reply(msg, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
 
 # ---- chats privados: /criarprivado, /addprivado, /removerprivado (privado.py) -------
-# /criarprivado cria um canal que só o jogador vê (e os admins), na categoria dos privados: a que se escolheu da
+# /criarprivado cria um canal que só o jogador vê (e os admins, e quem a categoria deixar ver), na categoria dos privados: a que se escolheu da
 # última vez (_config["guilds"][gid]["categoria_privados"]) ou uma chamada QUARTOS/PRIVADOS. /addprivado e
 # /removerprivado põem e tiram pessoas de um privado (amigos, contas alternativas). Só gestores.
 import privado as _privado
@@ -733,7 +733,9 @@ async def criarprivado_slash(interaction: discord.Interaction, pessoa: discord.M
         await canal.set_permissions(pessoa, overwrite=_PRIV, reason=motivo)
         await interaction.followup.send(f"{canal.mention} já existia: {pessoa.mention} tem acesso.", ephemeral=True)
         return
-    overwrites = {g.default_role: discord.PermissionOverwrite(view_channel=False), pessoa: _PRIV, g.me: _PRIV}
+    # parte das permissões da categoria (ex.: Espectadores que veem todos os quartos) e fecha-o ao resto
+    overwrites = dict(cat.overwrites) if cat else {}
+    overwrites.update({g.default_role: discord.PermissionOverwrite(view_channel=False), pessoa: _PRIV, g.me: _PRIV})
     if isinstance(interaction.user, discord.Member) and not interaction.user.guild_permissions.administrator:
         overwrites[interaction.user] = _PRIV   # quem cria vê sempre, mesmo sem ser admin
     canal = await g.create_text_channel(nome_canal, category=cat, overwrites=overwrites, reason=motivo,

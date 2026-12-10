@@ -65,7 +65,7 @@ Só gestores (*Manage Server*). Lógica sem Discord em `privado.py` (testes: `py
 
 | Comando | O que faz |
 |---|---|
-| `/criarprivado <pessoa> [nome] [categoria]` | Cria um canal que só essa pessoa e os admins veem (e quem o criou, se não for admin), com uma mensagem a chamá-la. Nome por omissão: o da pessoa. Categoria: a escolhida da última vez (guardada em `categoria_privados`), senão uma com QUARTOS/PRIVADOS no nome, senão nenhuma. Se o canal já existe, só lhe dá acesso. |
+| `/criarprivado <pessoa> [nome] [categoria]` | Cria um canal que só essa pessoa e os admins veem (e quem o criou, se não for admin, e quem a categoria deixa ver: o canal parte das permissões da categoria), com uma mensagem a chamá-la. Nome por omissão: o da pessoa. Categoria: a escolhida da última vez (guardada em `categoria_privados`), senão uma com QUARTOS/PRIVADOS no nome, senão nenhuma. Se o canal já existe, só lhe dá acesso. |
 | `/addprivado <pessoa> [canal]` | Dá acesso a mais alguém (outro jogador, uma conta alternativa). Por omissão, o canal onde se escreve. |
 | `/removerprivado <pessoa> [canal]` | Tira o acesso. |
 
